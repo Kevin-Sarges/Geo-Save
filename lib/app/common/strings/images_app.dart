@@ -1,4 +1,4 @@
-class ImageApp {
+class ImagesApp {
   static const String banner = 'assets/images/banner.png';
   static const String iconmarker = 'assets/images/iconmarker.png';
   static const String mapComPin = 'assets/images/01_mapa_com_pin.png';
