@@ -72,8 +72,8 @@ class _MapScreenState extends State<MapScreen> {
     final bottomInset = MediaQuery.of(context).padding.bottom;
     final isCompact = size.width < 360;
     final panelHeight = isCompact
-        ? (size.height * .74).clamp(360.0, 440.0).toDouble() + bottomInset
-        : (size.height * .34).clamp(350.0, 430.0).toDouble() + bottomInset;
+        ? (size.height * .60).clamp(550.0, 420.0).toDouble() + bottomInset
+        : (size.height * .20).clamp(330.0, 410.0).toDouble() + bottomInset;
     final isDense = panelHeight < 390;
 
     return Scaffold(
@@ -138,14 +138,6 @@ class _MapScreenState extends State<MapScreen> {
                   );
                 }).toSet(),
                 onMapCreated: _onMapCreated,
-              ),
-              Positioned(
-                top: MediaQuery.of(context).padding.top + 20,
-                left: 24,
-                child: _RoundMapButton(
-                  icon: Icons.arrow_back_ios_new_rounded,
-                  onPressed: () => Navigator.maybePop(context),
-                ),
               ),
               Positioned(
                 top: MediaQuery.of(context).padding.top + 20,
@@ -370,7 +362,7 @@ class _CoordinateValue extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: EdgeInsets.symmetric(horizontal: dense ? 4 : 8),
+      padding: EdgeInsets.symmetric(horizontal: dense ? 14 : 18),
       child: Row(
         children: [
           Container(
