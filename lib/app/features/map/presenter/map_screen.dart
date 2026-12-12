@@ -7,6 +7,7 @@ import 'package:geosave/app/common/entity/local_entity.dart';
 import 'package:geosave/app/common/routes/app_routes.dart';
 import 'package:geosave/app/features/map/presenter/controller/map_cubit.dart';
 import 'package:geosave/app/features/map/presenter/controller/map_state.dart';
+import 'package:geosave/app/features/map/presenter/widgets/saved_location_marker_factory.dart';
 import 'package:geosave/app/features/map/presenter/widgets/location_details_sheet.dart';
 import 'package:geosave/app/features/map/presenter/widgets/map_coordinates_panel.dart';
 import 'package:geosave/app/features/save/presenter/save_screen.dart';
@@ -22,8 +23,12 @@ class MapScreen extends StatefulWidget {
 
 class _MapScreenState extends State<MapScreen> {
   final MapCubit _mapCubit = GetIt.I.get<MapCubit>();
+  final SavedLocationMarkerFactory _markerFactory =
+      SavedLocationMarkerFactory();
   GoogleMapController? _mapController;
   MapSucesso? _lastSuccessfulMap;
+  Map<String, BitmapDescriptor> _markerIcons = const {};
+  int _markerIconGeneration = 0;
 
   static const String _mapStyle = '''
   [
@@ -66,12 +71,35 @@ class _MapScreenState extends State<MapScreen> {
 
     final shouldMoveCamera = _lastSuccessfulMap != null;
     _lastSuccessfulMap = state;
+    _loadMarkerIcons(state.local);
 
     if (shouldMoveCamera) {
       _mapController?.animateCamera(
         CameraUpdate.newLatLng(LatLng(state.lat, state.lon)),
       );
     }
+  }
+
+  Future<void> _loadMarkerIcons(List<LocalEntity> locations) async {
+    final generation = ++_markerIconGeneration;
+    final markerEntries = await Future.wait(
+      locations.map((location) async {
+        try {
+          return MapEntry(
+            location.id,
+            await _markerFactory.create(location.nomeLocal),
+          );
+        } catch (_) {
+          return MapEntry(
+            location.id,
+            BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueAzure),
+          );
+        }
+      }),
+    );
+
+    if (!mounted || generation != _markerIconGeneration) return;
+    setState(() => _markerIcons = Map.fromEntries(markerEntries));
   }
 
   @override
@@ -107,6 +135,7 @@ class _MapScreenState extends State<MapScreen> {
 
           return _MapContent(
             mapState: visibleState,
+            markerIcons: _markerIcons,
             mapControllerCreated: _onMapCreated,
             panelHeight: panelHeight,
             isCompact: isCompact,
@@ -132,7 +161,6 @@ class _MapScreenState extends State<MapScreen> {
     required double bottomInset,
     required bool isCompact,
   }) {
-    // Narrow layouts need more vertical room for stacked coordinate values.
     final panelSize = isCompact
         ? (screenHeight * 0.60).clamp(420.0, 550.0)
         : (screenHeight * 0.20).clamp(330.0, 410.0);
@@ -168,6 +196,7 @@ class _MapScreenState extends State<MapScreen> {
 class _MapContent extends StatelessWidget {
   const _MapContent({
     required this.mapState,
+    required this.markerIcons,
     required this.mapControllerCreated,
     required this.panelHeight,
     required this.isCompact,
@@ -178,6 +207,7 @@ class _MapContent extends StatelessWidget {
   });
 
   final MapSucesso mapState;
+  final Map<String, BitmapDescriptor> markerIcons;
   final ValueChanged<GoogleMapController> mapControllerCreated;
   final double panelHeight;
   final bool isCompact;
@@ -234,10 +264,17 @@ class _MapContent extends StatelessWidget {
   }
 
   Marker _createMarker(LocalEntity location) {
+    final customIcon = markerIcons[location.id];
+
     return Marker(
       markerId: MarkerId(location.id),
       position: LatLng(location.lat, location.lon),
-      icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueAzure),
+      icon: customIcon ??
+          BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueAzure),
+      anchor: customIcon == null
+          ? const Offset(0.5, 1)
+          : const Offset(0.164, 0.9375),
+      consumeTapEvents: true,
       infoWindow: InfoWindow(title: location.nomeLocal),
       onTap: () => onMarkerTap(
         name: location.nomeLocal,
