@@ -11,6 +11,7 @@ import 'package:geosave/app/features/map/presenter/widgets/saved_location_marker
 import 'package:geosave/app/features/map/presenter/widgets/location_details_sheet.dart';
 import 'package:geosave/app/features/map/presenter/widgets/map_coordinates_panel.dart';
 import 'package:geosave/app/features/save/presenter/save_screen.dart';
+import 'package:geosave/app/features/local/presenter/local_screen.dart';
 import 'package:get_it/get_it.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
@@ -176,18 +177,21 @@ class _MapScreenState extends State<MapScreen> {
     );
   }
 
-  void _showMarkerDetails({
-    required String name,
-    required double latitude,
-    required double longitude,
-  }) {
-    showModalBottomSheet<void>(
+  Future<void> _showMarkerDetails(LocalEntity local) async {
+    final shouldOpenDetails = await showModalBottomSheet<bool>(
       context: context,
       backgroundColor: Colors.transparent,
-      builder: (_) => LocationDetailsSheet(
-        name: name,
-        latitude: latitude,
-        longitude: longitude,
+      builder: (modalContext) => LocationDetailsSheet(
+        local: local,
+        onShowDetails: () => Navigator.of(modalContext).pop(true),
+      ),
+    );
+
+    if (shouldOpenDetails != true || !mounted) return;
+
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => LocalScreen(local: local),
       ),
     );
   }
@@ -276,20 +280,12 @@ class _MapContent extends StatelessWidget {
           : const Offset(0.164, 0.9375),
       consumeTapEvents: true,
       infoWindow: InfoWindow(title: location.nomeLocal),
-      onTap: () => onMarkerTap(
-        name: location.nomeLocal,
-        latitude: location.lat,
-        longitude: location.lon,
-      ),
+      onTap: () => onMarkerTap(location),
     );
   }
 }
 
-typedef MarkerTapCallback = void Function({
-  required String name,
-  required double latitude,
-  required double longitude,
-});
+typedef MarkerTapCallback = void Function(LocalEntity local);
 
 class _RoundMapButton extends StatelessWidget {
   const _RoundMapButton({required this.icon, required this.onPressed});
