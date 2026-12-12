@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:geosave/app/common/colors/colors_app.dart';
@@ -59,6 +60,14 @@ class _MapScreenState extends State<MapScreen> {
   void _onMapCreated(GoogleMapController controller) {
     _mapController = controller;
     controller.setMapStyle(_mapStyle);
+
+    final mapState = _lastSuccessfulMap;
+    if (mapState != null) {
+      _focusSavedLocations(
+        mapState.local,
+        LatLng(mapState.lat, mapState.lon),
+      );
+    }
   }
 
   @override
@@ -75,10 +84,65 @@ class _MapScreenState extends State<MapScreen> {
     _loadMarkerIcons(state.local);
 
     if (shouldMoveCamera) {
-      _mapController?.animateCamera(
-        CameraUpdate.newLatLng(LatLng(state.lat, state.lon)),
-      );
+      _focusSavedLocations(state.local, LatLng(state.lat, state.lon));
     }
+  }
+
+  void _focusSavedLocations(
+      List<LocalEntity> locations, LatLng currentPosition) {
+    final controller = _mapController;
+    if (controller == null) return;
+
+    if (locations.isEmpty) {
+      unawaited(
+        controller
+            .animateCamera(CameraUpdate.newLatLngZoom(currentPosition, 16)),
+      );
+      return;
+    }
+
+    if (locations.length == 1) {
+      final location = locations.single;
+      unawaited(
+        controller.animateCamera(
+          CameraUpdate.newLatLngZoom(LatLng(location.lat, location.lon), 16),
+        ),
+      );
+      return;
+    }
+
+    var south = locations.first.lat;
+    var north = south;
+    var west = locations.first.lon;
+    var east = west;
+
+    for (final location in locations.skip(1)) {
+      if (location.lat < south) south = location.lat;
+      if (location.lat > north) north = location.lat;
+      if (location.lon < west) west = location.lon;
+      if (location.lon > east) east = location.lon;
+    }
+
+    if (south == north) {
+      south -= 0.001;
+      north += 0.001;
+    }
+    if (west == east) {
+      west -= 0.001;
+      east += 0.001;
+    }
+
+    unawaited(
+      controller.animateCamera(
+        CameraUpdate.newLatLngBounds(
+          LatLngBounds(
+            southwest: LatLng(south, west),
+            northeast: LatLng(north, east),
+          ),
+          110,
+        ),
+      ),
+    );
   }
 
   Future<void> _loadMarkerIcons(List<LocalEntity> locations) async {
@@ -90,7 +154,10 @@ class _MapScreenState extends State<MapScreen> {
             location.id,
             await _markerFactory.create(location.nomeLocal),
           );
-        } catch (_) {
+        } catch (error) {
+          debugPrint(
+            'Falha ao carregar o marcador de "${location.nomeLocal}": $error',
+          );
           return MapEntry(
             location.id,
             BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueAzure),
@@ -228,6 +295,10 @@ class _MapContent extends StatelessWidget {
       fit: StackFit.expand,
       children: [
         GoogleMap(
+          padding: EdgeInsets.only(
+            top: topInset + 16,
+            bottom: panelHeight + 16,
+          ),
           myLocationEnabled: true,
           myLocationButtonEnabled: false,
           zoomControlsEnabled: false,
@@ -277,7 +348,7 @@ class _MapContent extends StatelessWidget {
           BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueAzure),
       anchor: customIcon == null
           ? const Offset(0.5, 1)
-          : const Offset(0.164, 0.9375),
+          : const Offset(0.141, 0.795),
       consumeTapEvents: true,
       infoWindow: InfoWindow(title: location.nomeLocal),
       onTap: () => onMarkerTap(location),

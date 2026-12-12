@@ -11,4 +11,5 @@ class ImagesApp {
   static const String iconeMapa = 'assets/images/icons/09_icone_mapa.png';
   static const String iconeRota = 'assets/images/icons/10_icone_rota.png';
   static const String iconeFavorito = 'assets/images/icons/11_icone_favorito.png';
+  static const String iconeMarke = 'assets/images/icons/icone_marker.png';
 }

@@ -2,16 +2,15 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart' show rootBundle;
+import 'package:geosave/app/common/strings/images_app.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 class SavedLocationMarkerFactory {
   static const double _imageWidth = 195;
   static const double _imageHeight = 73;
   static const double _pixelRatio = 2;
-  static const double _pinCenterX = 32;
-  static const double _pinTipY = 70;
-  static const double _pinTopY = 3;
-  static const double _pinRadius = 20;
+  static const Rect _pinDestination = Rect.fromLTWH(6, 3, 43, 55);
 
   final Map<String, Future<BitmapDescriptor>> _cache = {};
 
@@ -24,8 +23,9 @@ class SavedLocationMarkerFactory {
     final canvas = ui.Canvas(recorder);
     canvas.scale(_pixelRatio);
 
+    final pinImage = await _loadPinImage();
     _drawCard(canvas);
-    _drawPin(canvas);
+    _drawPinAsset(canvas, pinImage);
     _drawLocationName(canvas, locationName);
 
     final picture = recorder.endRecording();
@@ -36,6 +36,7 @@ class SavedLocationMarkerFactory {
     final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
     image.dispose();
     picture.dispose();
+    pinImage.dispose();
 
     if (byteData == null) {
       throw StateError('Não foi possível gerar a imagem do marcador.');
@@ -50,6 +51,19 @@ class SavedLocationMarkerFactory {
       width: _imageWidth,
       height: _imageHeight,
     );
+  }
+
+  Future<ui.Image> _loadPinImage() async {
+    final assetData = await rootBundle.load(ImagesApp.iconeMarke);
+    final codec = await ui.instantiateImageCodec(
+      assetData.buffer.asUint8List(
+        assetData.offsetInBytes,
+        assetData.lengthInBytes,
+      ),
+    );
+    final frame = await codec.getNextFrame();
+    codec.dispose();
+    return frame.image;
   }
 
   void _drawCard(ui.Canvas canvas) {
@@ -72,59 +86,18 @@ class SavedLocationMarkerFactory {
     canvas.drawRRect(card, Paint()..color = Colors.white);
   }
 
-  void _drawPin(ui.Canvas canvas) {
-    const centerX = _pinCenterX;
-    const radius = _pinRadius;
-    const topY = _pinTopY;
-    const circleBottomY = topY + radius * 2;
-
-    final pinPath = Path()
-      ..moveTo(centerX, _pinTipY)
-      ..cubicTo(
-        centerX - 6,
-        _pinTipY - 13,
-        centerX - radius,
-        circleBottomY + 3,
-        centerX - radius,
-        topY + radius,
-      )
-      ..cubicTo(
-        centerX - radius,
-        topY + radius * 0.45,
-        centerX - radius * 0.58,
-        topY,
-        centerX,
-        topY,
-      )
-      ..cubicTo(
-        centerX + radius * 0.58,
-        topY,
-        centerX + radius,
-        topY + radius * 0.45,
-        centerX + radius,
-        topY + radius,
-      )
-      ..cubicTo(
-        centerX + radius,
-        circleBottomY + 3,
-        centerX + 6,
-        _pinTipY - 13,
-        centerX,
-        _pinTipY,
-      )
-      ..close();
-
-    canvas.drawPath(
-      pinPath.shift(const Offset(0, 2)),
-      Paint()
-        ..color = const Color(0x260D1738)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
+  void _drawPinAsset(ui.Canvas canvas, ui.Image pinImage) {
+    final source = Rect.fromLTWH(
+      0,
+      0,
+      pinImage.width.toDouble(),
+      pinImage.height.toDouble(),
     );
-    canvas.drawPath(pinPath, Paint()..color = const Color(0xFFF51F1F));
-    canvas.drawCircle(
-      const Offset(centerX, topY + radius),
-      10,
-      Paint()..color = const Color(0xFF9C0808),
+    canvas.drawImageRect(
+      pinImage,
+      source,
+      _pinDestination,
+      Paint()..filterQuality = ui.FilterQuality.high,
     );
   }
 
@@ -141,7 +114,7 @@ class SavedLocationMarkerFactory {
       textDirection: TextDirection.ltr,
       maxLines: 1,
       ellipsis: '…',
-      )..layout(maxWidth: 121);
+    )..layout(maxWidth: 121);
 
     namePainter.paint(
       canvas,
