@@ -2,7 +2,7 @@ name: geosave
 description: App para salvar a geolocaização de lugares.
 publish_to: "none"
 
-version: 3.2.1+12
+version: 3.3.0+13
 
 environment:
   sdk: ">=3.0.0 <4.0.0"
@@ -33,6 +33,7 @@ flutter:
 
   assets:
     - assets/images/
+    - assets/images/icons/
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/assets-and-images/#resolution-aware
