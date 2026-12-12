@@ -1,25 +1,19 @@
-// ignore_for_file: unused_field
+import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:geosave/app/common/colors/colors_app.dart';
 import 'package:geosave/app/common/entity/local_entity.dart';
 import 'package:geosave/app/common/routes/app_routes.dart';
-import 'package:geosave/app/common/widget/appbar_widget.dart';
-import 'package:geosave/app/common/widget/text_button_widget.dart';
-import 'package:geosave/app/features/local/presenter/full_map_local_screen.dart';
+import 'package:geosave/app/common/strings/images_app.dart';
 import 'package:geosave/app/features/local/presenter/controller/local_cubit.dart';
 import 'package:geosave/app/features/local/presenter/controller/local_state.dart';
-import 'package:geosave/app/features/local/presenter/widget/template_row_widget.dart';
+import 'package:geosave/app/features/local/presenter/full_map_local_screen.dart';
+import 'package:geosave/app/features/local/presenter/widgets/local_coordinate_card.dart';
+import 'package:geosave/app/features/local/presenter/widgets/local_map_preview_card.dart';
 import 'package:get_it/get_it.dart';
-import 'package:google_maps_flutter/google_maps_flutter.dart';
-import 'package:geosave/app/features/local/presenter/widget/column_widget.dart';
 
 class LocalScreen extends StatefulWidget {
-  const LocalScreen({
-    Key? key,
-    required this.local,
-  }) : super(key: key);
+  const LocalScreen({super.key, required this.local});
 
   final LocalEntity local;
 
@@ -28,29 +22,111 @@ class LocalScreen extends StatefulWidget {
 }
 
 class _LocalScreenState extends State<LocalScreen> {
-  final LocalCubit _cubit = GetIt.I.get<LocalCubit>();
-  late GoogleMapController _controller;
-  final _controllerText = TextEditingController();
-  bool _clickButton = false;
-  bool _clickUpdate = false;
+  final LocalCubit _localCubit = GetIt.I.get<LocalCubit>();
+  final TextEditingController _nameController = TextEditingController();
 
-  void _onCreatedMap(GoogleMapController controller) {
-    _controller = controller;
+  bool _isEditingName = false;
+  bool _isSavingName = false;
+  bool _isDeleting = false;
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    unawaited(_localCubit.close());
+    super.dispose();
   }
 
-  void _showSnackBar(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
+  void _beginNameEdit() {
+    setState(() {
+      _nameController.text = widget.local.nomeLocal;
+      _isEditingName = true;
+    });
+  }
+
+  void _saveName() {
+    final newName = _nameController.text.trim();
+    if (_isSavingName) return;
+    if (newName.isEmpty) {
+      _showMessage('Informe um nome para o local.');
+      return;
+    }
+
+    FocusScope.of(context).unfocus();
+    setState(() => _isSavingName = true);
+    unawaited(_localCubit.update(widget.local.id, newName));
+  }
+
+  void _showDeleteConfirmation() {
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Excluir local'),
+        content: Text('Deseja excluir "${widget.local.nomeLocal}"?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Cancelar'),
+          ),
+          TextButton(
+            onPressed: () {
+              Navigator.of(dialogContext).pop();
+              _deleteLocal();
+            },
+            child: const Text(
+              'Excluir',
+              style: TextStyle(color: Color(0xFFE92720)),
+            ),
+          ),
+        ],
       ),
     );
   }
 
-  void _navigatorFullMap() {
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (context) => FullMapLocalScreen(
+  void _deleteLocal() {
+    setState(() => _isDeleting = true);
+    unawaited(_localCubit.delete(widget.local.id));
+  }
+
+  void _handleLocalState(BuildContext context, LocalState state) {
+    if (state is LocalErro) {
+      setState(() {
+        _isDeleting = false;
+        _isSavingName = false;
+      });
+      _showMessage('Não foi possível atualizar o local. Tente novamente.');
+      return;
+    }
+
+    if (state is UpdateLocalNome) {
+      setState(() {
+        widget.local.nomeLocal = _nameController.text.trim();
+        _isEditingName = false;
+        _isSavingName = false;
+      });
+      _showMessage('Nome do local atualizado.');
+      return;
+    }
+
+    if (state is LocalSucesso) {
+      _showMessage('Local excluído com sucesso.');
+      Navigator.pushNamedAndRemoveUntil(
+        context,
+        AppRoutes.map,
+        (_) => false,
+      );
+    }
+  }
+
+  void _showMessage(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
+
+  void _openFullMap() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => FullMapLocalScreen(
           lat: widget.local.lat,
           lon: widget.local.lon,
         ),
@@ -58,233 +134,266 @@ class _LocalScreenState extends State<LocalScreen> {
     );
   }
 
-  void _navigateToMapScreen() {
-    Navigator.pushNamedAndRemoveUntil(
-      context,
-      AppRoutes.map,
-      (_) => false,
-    );
-  }
-
-  void _deleteLocal() {
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text("Deletar"),
-        content: const Text("Você deseja deletar esse local?"),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text("Não"),
-          ),
-          TextButton(
-            onPressed: () {
-              _cubit.delete(widget.local.id);
-
-              setState(() {
-                _clickButton = true;
-              });
-            },
-            child: const Text("Sim"),
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _updateNomeLocal() {
-    _cubit.update(
-      widget.local.id,
-      _controllerText.text,
-    );
-
-    setState(() {
-      _clickUpdate = false;
-      widget.local.nomeLocal = _controllerText.text;
-    });
-  }
-
-  void _editNome() {
-    setState(() {
-      _clickUpdate = true;
-      _controllerText.text = widget.local.nomeLocal;
-    });
+  void _goBack() {
+    if (_isEditingName) {
+      setState(() => _isEditingName = false);
+      return;
+    }
+    Navigator.of(context).maybePop();
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text(
-          "Local",
-          style: TextStyle(
-            fontWeight: FontWeight.bold,
+    final mediaQuery = MediaQuery.of(context);
+    final bannerHeight =
+        (mediaQuery.size.width * 0.42).clamp(160.0, 260.0).toDouble();
+    final headerContentTop =
+        (mediaQuery.size.width * 0.43).clamp(110.0, 140.0).toDouble();
+
+    return PopScope(
+      canPop: !_isSavingName && !_isDeleting,
+      child: Scaffold(
+        body: BlocListener<LocalCubit, LocalState>(
+          bloc: _localCubit,
+          listener: _handleLocalState,
+          child: Container(
+            width: double.infinity,
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Color(0xFFFFFFFF), Color(0xFFF5F7FB)],
+              ),
+            ),
+            child: Stack(
+              children: [
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  height: bannerHeight,
+                  child: Image.asset(
+                    ImagesApp.banner,
+                    fit: BoxFit.cover,
+                    alignment: Alignment.topCenter,
+                  ),
+                ),
+                Positioned.fill(
+                  child: SingleChildScrollView(
+                    padding: EdgeInsets.fromLTRB(
+                      22,
+                      headerContentTop,
+                      22,
+                      42 + mediaQuery.padding.bottom,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _LocalTitle(
+                          localName: widget.local.nomeLocal,
+                          controller: _nameController,
+                          isEditing: _isEditingName,
+                          isSaving: _isSavingName,
+                        ),
+                        const SizedBox(height: 8),
+                        const Text(
+                          'Detalhes da localização salva',
+                          style: TextStyle(
+                            color: Color(0xFF707A8B),
+                            fontSize: 17,
+                          ),
+                        ),
+                        const SizedBox(height: 24),
+                        LocalMapPreviewCard(
+                          local: widget.local,
+                          onOpenFullMap: _openFullMap,
+                        ),
+                        const SizedBox(height: 14),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: LocalCoordinateCard(
+                                icon: Icons.location_on_rounded,
+                                label: 'Latitude',
+                                value: widget.local.lat.toString(),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: LocalCoordinateCard(
+                                icon: Icons.navigation_rounded,
+                                label: 'Longitude',
+                                value: widget.local.lon.toString(),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 38),
+                        _DeleteButton(
+                          isDeleting: _isDeleting,
+                          onPressed: _showDeleteConfirmation,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                Positioned(
+                  top: mediaQuery.padding.top + 16,
+                  left: 20,
+                  child: _RoundActionButton(
+                    icon: Icons.arrow_back_ios_new_rounded,
+                    isEnabled: !_isSavingName && !_isDeleting,
+                    onPressed: _goBack,
+                  ),
+                ),
+                Positioned(
+                  top: mediaQuery.padding.top + 16,
+                  right: 20,
+                  child: _RoundActionButton(
+                    icon: _isEditingName
+                        ? Icons.check_rounded
+                        : Icons.edit_outlined,
+                    isEnabled: !_isSavingName && !_isDeleting,
+                    onPressed: _isEditingName ? _saveName : _beginNameEdit,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
-        centerTitle: true,
-        leading: AppBarWidget(
-          onPressed: () {
-            Navigator.popAndPushNamed(context, AppRoutes.list);
-          },
+      ),
+    );
+  }
+}
+
+class _LocalTitle extends StatelessWidget {
+  const _LocalTitle({
+    required this.localName,
+    required this.controller,
+    required this.isEditing,
+    required this.isSaving,
+  });
+
+  final String localName;
+  final TextEditingController controller;
+  final bool isEditing;
+  final bool isSaving;
+
+  @override
+  Widget build(BuildContext context) {
+    if (isEditing) {
+      return TextField(
+        controller: controller,
+        autofocus: true,
+        enabled: !isSaving,
+        textInputAction: TextInputAction.done,
+        onSubmitted: (_) => FocusScope.of(context).unfocus(),
+        style: const TextStyle(
+          color: Color(0xFF14243D),
+          fontSize: 27,
+          fontWeight: FontWeight.w800,
+        ),
+        decoration: const InputDecoration(
+          isDense: true,
+          contentPadding: EdgeInsets.symmetric(vertical: 4),
+          border: InputBorder.none,
+          hintText: 'Nome do local',
+        ),
+      );
+    }
+
+    return Text(
+      localName,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: const TextStyle(
+        color: Color(0xFF14243D),
+        fontSize: 30,
+        height: 1.15,
+        fontWeight: FontWeight.w800,
+      ),
+    );
+  }
+}
+
+class _RoundActionButton extends StatelessWidget {
+  const _RoundActionButton({
+    required this.icon,
+    required this.onPressed,
+    this.isEnabled = true,
+  });
+
+  final IconData icon;
+  final VoidCallback onPressed;
+  final bool isEnabled;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: const Color(0xF2FFFFFF),
+      shape: const CircleBorder(),
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: isEnabled ? onPressed : null,
+        child: SizedBox(
+          width: 48,
+          height: 48,
+          child: Icon(icon, color: const Color(0xFF075B38), size: 25),
         ),
       ),
-      body: SafeArea(
-        child: BlocListener<LocalCubit, LocalState>(
-          bloc: _cubit,
-          listener: (context, state) {
-            if (state is LocalErro) {
-              _showSnackBar('Erro ao deletar o local 🤔');
-            }
+    );
+  }
+}
 
-            if (state is LocalSucesso) {
-              _showSnackBar('Local deletado com sucesso 🙂');
-              _navigateToMapScreen();
-            }
+class _DeleteButton extends StatelessWidget {
+  const _DeleteButton({
+    required this.isDeleting,
+    required this.onPressed,
+  });
 
-            if (state is UpdateLocalNome) {
-              _showSnackBar('Nome do Local Atualizado');
-            }
-          },
-          child: SingleChildScrollView(
-            child:
-              Padding(
-                padding: const EdgeInsets.fromLTRB(14, 20, 14, 0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Column(
-                      children: [
-                        _clickUpdate
-                            ? TemplateRowWidget(
-                                widget: [
-                                  Expanded(
-                                    child: TextField(
-                                      controller: _controllerText,
-                                    ),
-                                  ),
-                                  IconButton(
-                                    onPressed: () {
-                                      setState(() {
-                                        _clickUpdate = false;
-                                        _controllerText.text = '';
-                                      });
-                                    },
-                                    icon: const Icon(
-                                      Icons.close,
-                                      color: ColorsApp.red100,
-                                    ),
-                                  ),
-                                  IconButton(
-                                    onPressed: () {
-                                      _updateNomeLocal();
-                                    },
-                                    icon: const Icon(
-                                      Icons.send_rounded,
-                                      color: ColorsApp.green150,
-                                    ),
-                                  ),
-                                ],
-                              )
-                            : TemplateRowWidget(
-                                widget: [
-                                  Text(
-                                    widget.local.nomeLocal,
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 20,
-                                    ),
-                                  ),
-                                  IconButton(
-                                    onPressed: () {
-                                      _editNome();
-                                    },
-                                    icon: const Icon(Icons.edit),
-                                  ),
-                                ],
-                              ),
-                        const Divider(),
-                      ],
-                    ),
-                    TemplateRowWidget(
-                      widget: [
-                        const Text(
-                          'Local no Mapa: ',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        TextButtonWidget(
-                          onPressed: () {
-                            _navigatorFullMap();
-                          },
-                          text: 'Ver mapa completo',
-                        )
-                      ],
-                    ),
-                    SizedBox(
-                      height: 245,
-                      child: GoogleMap(
-                        mapType: MapType.normal,
-                        initialCameraPosition: CameraPosition(
-                          target: LatLng(
-                            widget.local.lat,
-                            widget.local.lon,
-                          ),
-                          zoom: 18,
-                        ),
-                        onMapCreated: _onCreatedMap,
-                        markers: {
-                          Marker(
-                            markerId: MarkerId(widget.local.nomeLocal),
-                            position: LatLng(
-                              widget.local.lat,
-                              widget.local.lon,
-                            ),
-                            icon: BitmapDescriptor.defaultMarkerWithHue(
-                              BitmapDescriptor.hueGreen,
-                            ),
-                          ),
-                        },
-                      ),
-                    ),
-                    const SizedBox(height: 20),
-                    TemplateRowWidget(
-                      widget: [
-                        ColumnWidget(
-                          title: 'Latitude:',
-                          subtitle: widget.local.lat.toString(),
-                        ),
-                        ColumnWidget(
-                          title: 'Longitude:',
-                          subtitle: widget.local.lon.toString(),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 30),
-                    ElevatedButton(
-                      onPressed: _clickButton ? null : _deleteLocal,
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: ColorsApp.red100,
-                      ),
-                      child: _clickButton
-                          ? const SizedBox(
-                              width: 10,
-                              height: 10,
-                              child: CircularProgressIndicator(
-                                color: ColorsApp.white100,
-                              ),
-                            )
-                          : const Text(
-                              'Deletar local',
-                              style: TextStyle(
-                                color: ColorsApp.white100,
-                              ),
-                            ),
-                    ),
-                  ],
-                ),
-              ),
+  final bool isDeleting;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: double.infinity,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            colors: [Color(0xFFF52520), Color(0xFFE51D18)],
+          ),
+          borderRadius: BorderRadius.circular(40),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x30E51D18),
+              blurRadius: 18,
+              offset: Offset(0, 8),
+            ),
+          ],
+        ),
+        child: ElevatedButton.icon(
+          onPressed: isDeleting ? null : onPressed,
+          icon: isDeleting
+              ? const SizedBox(
+                  width: 22,
+                  height: 22,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2.5,
+                    color: Colors.white,
+                  ),
+                )
+              : const Icon(Icons.delete_outline_rounded, size: 27),
+          label: Text(isDeleting ? 'Excluindo...' : 'Excluir local'),
+          style: ElevatedButton.styleFrom(
+            minimumSize: const Size.fromHeight(64),
+            backgroundColor: Colors.transparent,
+            disabledBackgroundColor: Colors.transparent,
+            shadowColor: Colors.transparent,
+            foregroundColor: Colors.white,
+            textStyle:
+                const TextStyle(fontSize: 21, fontWeight: FontWeight.w700),
+            shape: const StadiumBorder(),
           ),
         ),
       ),
